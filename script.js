@@ -1,6 +1,15 @@
-const apiKey = "2f5513f6ad9d9f27897a23a6a32fc28f";
 const apiUrl = "https://api.openweathermap.org/data/2.5/weather?units=metric&";
 const forecastUrl = "https://api.openweathermap.org/data/2.5/forecast?units=metric&";
+const DEFAULT_ERROR_MESSAGE = "Please enter a valid city name";
+const MISSING_KEY_MESSAGE = "OpenWeatherMap API key not configured. Copy config.example.js to config.js and set OPENWEATHER_API_KEY.";
+
+function getApiKey() {
+    const key = window.CLOUDCAST_CONFIG?.OPENWEATHER_API_KEY?.trim();
+    if (!key || key === "YOUR_OPENWEATHERMAP_API_KEY") {
+        return null;
+    }
+    return key;
+}
 
 const searchBox = document.querySelector(".search input");
 const searchBtn = document.querySelector(".search-btn");
@@ -37,7 +46,8 @@ const weatherIcons = {
     Snow: "images/snow.png",
     Mist: "images/mist.png",
     Fog: "images/mist.png",
-    Haze: "images/mist.png"
+    Haze: "images/mist.png",
+    Default: "images/clear.png"
 };
 
 // Initialize app
@@ -54,12 +64,18 @@ document.addEventListener('DOMContentLoaded', function() {
 });
 
 async function checkWeather(city) {
+    const apiKey = getApiKey();
+    if (!apiKey) {
+        showError(MISSING_KEY_MESSAGE);
+        return;
+    }
+
     try {
         showLoadingState();
-        const response = await fetch(apiUrl + `q=${city}&appid=${apiKey}`);
+        const response = await fetch(apiUrl + `q=${encodeURIComponent(city)}&appid=${encodeURIComponent(apiKey)}`);
 
-        if (response.status == 404) {
-            showError();
+        if (!response.ok) {
+            showError(response.status === 401 ? MISSING_KEY_MESSAGE : DEFAULT_ERROR_MESSAGE);
         } else {
             const data = await response.json();
             updateWeatherUI(data);
@@ -70,14 +86,24 @@ async function checkWeather(city) {
         }
     } catch (error) {
         console.error("Error fetching weather data:", error);
-        showError();
+        showError(DEFAULT_ERROR_MESSAGE);
     }
 }
 
 async function checkWeatherByCoords(lat, lon) {
+    const apiKey = getApiKey();
+    if (!apiKey) {
+        showError(MISSING_KEY_MESSAGE);
+        return;
+    }
+
     try {
         showLoadingState();
-        const response = await fetch(apiUrl + `lat=${lat}&lon=${lon}&appid=${apiKey}`);
+        const response = await fetch(apiUrl + `lat=${lat}&lon=${lon}&appid=${encodeURIComponent(apiKey)}`);
+        if (!response.ok) {
+            showError(response.status === 401 ? MISSING_KEY_MESSAGE : DEFAULT_ERROR_MESSAGE);
+            return;
+        }
         const data = await response.json();
         updateWeatherUI(data);
         getForecast(lat, lon);
@@ -86,7 +112,7 @@ async function checkWeatherByCoords(lat, lon) {
         localStorage.setItem('lastSearchedCity', data.name);
     } catch (error) {
         console.error("Error fetching weather data:", error);
-        showError();
+        showError(DEFAULT_ERROR_MESSAGE);
     }
 }
 
@@ -118,8 +144,16 @@ function updateBackground(condition) {
 }
 
 async function getForecast(lat, lon) {
+    const apiKey = getApiKey();
+    if (!apiKey) {
+        return;
+    }
+
     try {
-        const response = await fetch(forecastUrl + `lat=${lat}&lon=${lon}&appid=${apiKey}`);
+        const response = await fetch(forecastUrl + `lat=${lat}&lon=${lon}&appid=${encodeURIComponent(apiKey)}`);
+        if (!response.ok) {
+            return;
+        }
         const data = await response.json();
         
         const forecastContainer = document.querySelector(".forecast-container");
@@ -158,8 +192,14 @@ function showLoadingState() {
     document.querySelector(".error").style.display = "none";
 }
 
-function showError() {
-    document.querySelector(".error").style.display = "block";
+function showError(message = DEFAULT_ERROR_MESSAGE) {
+    const errorBox = document.querySelector(".error");
+    const errorText = errorBox.querySelector("p");
+    if (errorText) {
+        errorText.innerHTML = `<i class="fas fa-exclamation-circle"></i> `;
+        errorText.appendChild(document.createTextNode(message));
+    }
+    errorBox.style.display = "block";
     document.querySelector(".weather").style.display = "none";
 }
 
